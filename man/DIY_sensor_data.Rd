@@ -5,7 +5,7 @@
 \alias{DIY_sensor_data}
 \title{Data from Lake Lyng}
 \format{
-A data frame with 2,201 rows and 12 variables:
+A data frame with 2,400 rows and 12 variables:
 \describe{
 \item{datetime}{Date and time of measurement}
 \item{RH}{Relative humidity (percent)}
