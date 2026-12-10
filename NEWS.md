@@ -1,9 +1,9 @@
 # FluxSeparator 2.1.0
-* Changed name from _read_CH4_data_ to _read_DIY_data_ to clearly state that the function is used for DIY sensors.
-* Fixed the RH column in the _read_DIY_data_ when using different versions of sensor code uses either 'RH%' or 'RH'. These will all be included as 'RH'.
-* In the _diffusive_flux_ function it will be possible to include the nested data used for the linear model. To do this call _keep_lm_data_ = TRUE.
-* Now _station_, _PumpCycle_ or _tempC_ is not mandatory columns needed for the _diffusive_flux_ and _ebullitive_flux_ functions. If they are not supplied, the functions will set it to 1 and remove it at the end of the function.
-* Improved the plot outputs of _diffusive_flux_ function to better indicate what points are used for the linear model, and what data is removed due to _remove_observations_prior_ call.
+* Changed name from `read_CH4_data` to `read_DIY_data` to clearly state that the function is used for DIY sensors.
+* Fixed the RH column in the `read_DIY_data` when using different versions of sensor code uses either 'RH%' or 'RH'. These will all be included as 'RH'.
+* In the `diffusive_flux` function it will be possible to include the nested data used for the linear model. To do this call _keep_lm_data_ = TRUE.
+* Now _station_, _PumpCycle_ or _tempC_ is not mandatory columns needed for the `diffusive_flux` and `ebullitive_flux` functions. If they are not supplied, the functions will set it to 1 and remove it at the end of the function.
+* Improved the plot outputs of `diffusive_flux` function to better indicate what points are used for the linear model, and what data is removed due to _remove_observations_prior_ call.
 
 # FluxSeparator 2.0.2
 * Diffusive and ebullitive flux function output is not grouped anymore
