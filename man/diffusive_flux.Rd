@@ -106,6 +106,7 @@ A data frame containing the following:
 diffusive flux
 \item r2 - Variance explained by the linear model
 \item temp - Average temperature within the chamber (C)
+\item first_value - First concentration value from the linear model.
 \item data - If \emph{keep_lm_data} is set to \emph{TRUE} the data for the
 lm model is included as a nested object.
 \item hmr_slope - Flux calculated using the HMR package

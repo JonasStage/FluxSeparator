@@ -78,6 +78,7 @@
 #'     diffusive flux
 #'   \item r2 - Variance explained by the linear model
 #'   \item temp - Average temperature within the chamber (C)
+#'   \item first_value - First concentration value from the linear model.
 #'   \item data - If \emph{keep_lm_data} is set to \emph{TRUE} the data for the
 #'     lm model is included as a nested object.
 #'   \item hmr_slope - Flux calculated using the HMR package
@@ -225,7 +226,8 @@ diffusive_flux <- function(data, concentration_values = "pred_CH4",
            model = map(.data$model, tidy)) %>%
     unnest(model) %>%
     filter(.data$term == "time") %>%
-    mutate(start_value = map_dbl(data, ~min(.$concentration, na.rm = TRUE)),
+    mutate(lowest_value = map_dbl(data, ~min(.$concentration, na.rm = TRUE)),
+           first_value = map_dbl(data, ~first(.$concentration)),
            n     = map_df(data, tally)$n,
            r2    = map_dbl(.data$model_summary, "r.squared"),
            temp  = map_dbl(data, ~mean(.$tempC)),
@@ -234,7 +236,7 @@ diffusive_flux <- function(data, concentration_values = "pred_CH4",
            datetime_end = map_dbl(data, ~max(.$datetime, na.rm = TRUE)),
            datetime_end = as_datetime(.data$datetime_end)) %>%
     rename(n_obs_included_in_lm = n) %>%
-    filter(.data$start_value < cutoff_start_value,
+    filter(.data$lowest_value < cutoff_start_value,
            .data$n_obs_included_in_lm > number_of_observations_required) %>%
     mutate(slope_concentration_hr = .data$estimate * 3600,
            slope_standard_error = .data$std.error * 3600,
@@ -242,7 +244,7 @@ diffusive_flux <- function(data, concentration_values = "pred_CH4",
     select(PumpCycle, station, slope_concentration_hr,
            slope_standard_error, p_value = p.value, temp,
            n_obs_included_in_lm, r2, datetime_start,
-           datetime_end, if (keep_lm_data == TRUE) "data") -> diffusive_results
+           datetime_end, first_value, if (keep_lm_data == TRUE) "data") -> diffusive_results
 
   # --- Hutchinson Mosier correction ------------------------------------------
 
@@ -292,7 +294,7 @@ diffusive_flux <- function(data, concentration_values = "pred_CH4",
              slope_concentration_hr, slope_standard_error,
              n_obs_included_in_lm, r2,
              if (!"temp" %in% missing) "temp",
-             any_of("data")) -> diff_flux
+             first_value,any_of("data")) -> diff_flux
   }
 
   # --- diagnostic plots -------------------------------------------------------
