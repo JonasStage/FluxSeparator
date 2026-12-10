@@ -64,7 +64,7 @@ data_path <- tibble(path = path_to_files,
 
 
 # join with model_coef and calculate CH4 in ppm.
-data <- read_CH4_files(data_path,
+data <- read_DIY_files(data_path,
                        path)
 ```
 The _read_CH4_files_ function allows for easy import and transformation of data files measured using the the low-cost methane and carbon dioxide sensors propsed by Sø et al., (2023). The function imports data and uses the individual calibration values from the dataframe _model_coef_ to transform the sensor voltage, temperature and humidity into methane concentration (ppm).
