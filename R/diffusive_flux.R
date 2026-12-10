@@ -242,9 +242,9 @@ diffusive_flux <- function(data, concentration_values = "pred_CH4",
            slope_standard_error = .data$std.error * 3600,
            station = .data$station) %>%
     select(PumpCycle, station, slope_concentration_hr,
-           slope_standard_error, p_value = p.value, temp,
+           .data$slope_standard_error, p_value = .data$p.value, temp,
            n_obs_included_in_lm, r2, datetime_start,
-           datetime_end, first_value, if (keep_lm_data == TRUE) "data") -> diffusive_results
+           datetime_end, .data$first_value, if (keep_lm_data == TRUE) "data") -> diffusive_results
 
   # --- Hutchinson Mosier correction ------------------------------------------
 
@@ -281,7 +281,7 @@ diffusive_flux <- function(data, concentration_values = "pred_CH4",
       left_join(hmr_results,
                 by = join_by(station, PumpCycle)) %>%
       select(station, PumpCycle, datetime_start, datetime_end,
-             slope_concentration_hr, slope_standard_error,
+             slope_concentration_hr, .data$slope_standard_error,
              n_obs_included_in_lm, r2, temp,
              hmr_slope:method, any_of("data")) %>%
       ungroup() -> diff_flux
@@ -291,10 +291,10 @@ diffusive_flux <- function(data, concentration_values = "pred_CH4",
       select(if (!"station" %in% missing) "station",
              if (!"PumpCycle" %in% missing) "PumpCycle",
              datetime_start, datetime_end,
-             slope_concentration_hr, slope_standard_error,
+             slope_concentration_hr, .data$slope_standard_error,
              n_obs_included_in_lm, r2,
              if (!"temp" %in% missing) "temp",
-             first_value,any_of("data")) -> diff_flux
+             .data$first_value ,any_of("data")) -> diff_flux
   }
 
   # --- diagnostic plots -------------------------------------------------------
@@ -304,14 +304,14 @@ diffusive_flux <- function(data, concentration_values = "pred_CH4",
     left_join(diffusive_results, by = c("PumpCycle", "station")) %>%
     mutate(plot_number = floor(.data$PumpCycle / number_of_pumpcycles_in_plot),
            used_in_lm = 1) %>%
-    select(datetime:slope_concentration_hr , r2, plot_number, used_in_lm)
+    select(datetime:slope_concentration_hr , r2, plot_number, .data$used_in_lm)
   data_split <- data %>%
     select(datetime, PumpCycle, station, concentration,SampleNumber) %>%
     mutate(plot_number = floor(.data$PumpCycle / number_of_pumpcycles_in_plot))
 
   combined_plot_df <- full_join(plotting_data, data_split,
                                 by = join_by(datetime, PumpCycle, station, concentration, plot_number)) %>%
-    mutate(used_in_lm = if_else(is.na(used_in_lm), 0, 1))
+    mutate(used_in_lm = if_else(is.na(.data$used_in_lm), 0, 1))
 
   if (show_plots) {
     plot_list <- list()
@@ -331,16 +331,16 @@ diffusive_flux <- function(data, concentration_values = "pred_CH4",
                  .data$plot_number == plot_number_select) -> plot_raw
 
         p <- ggplot() +
-          geom_point(data = filter(combined_plot_df, used_in_lm == 1),
+          geom_point(data = filter(combined_plot_df, .data$used_in_lm == 1),
                      aes(.data$datetime, .data$concentration,
                          group = .data$PumpCycle), col = "blue") +
-          geom_point(data = filter(combined_plot_df, !used_in_lm == 1 & SampleNumber > remove_observations_prior),
+          geom_point(data = filter(combined_plot_df, !.data$used_in_lm == 1 & SampleNumber > remove_observations_prior),
                      aes(.data$datetime, .data$concentration,
                          group = .data$PumpCycle), col = "grey40") +
           geom_point(data = filter(combined_plot_df, SampleNumber <= remove_observations_prior),
                      aes(.data$datetime, .data$concentration,
                          group = .data$PumpCycle), col = "grey80") +
-          geom_smooth(data = filter(combined_plot_df, used_in_lm == 1),
+          geom_smooth(data = filter(combined_plot_df, .data$used_in_lm == 1),
                       aes(.data$datetime, .data$concentration,
                           group = .data$PumpCycle,
                           col = .data$r2),
