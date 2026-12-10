@@ -17,6 +17,7 @@ diffusive_flux(
   number_of_pumpcycles_in_plot = 50,
   smooth_data = FALSE,
   look_for_bubbles = TRUE,
+  keep_lm_data = FALSE,
   Hutchinson_Mosier_correction = FALSE,
   volume,
   area,
@@ -27,8 +28,7 @@ diffusive_flux(
 )
 }
 \arguments{
-\item{data}{Your data frame. Must contain columns \code{datetime},
-\code{PumpCycle}, \code{station}, and \code{tempC}.}
+\item{data}{Your data frame. Must contain column \code{datetime}.}
 
 \item{concentration_values}{Name of your variable representing the
 concentration.}
@@ -65,6 +65,9 @@ Sø et al. (2023) for more information.}
 \item{look_for_bubbles}{Can be used for the function to not consider
 ebullitive events. Can be useful when calculating diffusive CO2 flux.}
 
+\item{keep_lm_data}{A boolean value to indicate whether the nested data of the
+lm model should be kept in the output dataframe.}
+
 \item{Hutchinson_Mosier_correction}{Can be used to correct flux measurements
 based on the Hutchinson-Mosier correction (1981). However, fluxes are only
 calculated of three points. A boolean variable which should be TRUE or
@@ -93,9 +96,9 @@ when detecting bubbles (default 30).}
 A data frame containing the following:
 \itemize{
 \item station - The station from the input data
-\item PumpCycle - Cycle number
-\item datetime_start - Start time of the cycle
-\item datetime_end - End time of the cycle
+\item PumpCycle - Flux identifier
+\item datetime_start - Start time of the flux
+\item datetime_end - End time of the flux
 \item slope_concentration_hr - The diffusive flux per hour
 (\eqn{ppm\, h^{-1}})
 \item slope_standard_error - The standard error of the flux
@@ -103,6 +106,8 @@ A data frame containing the following:
 diffusive flux
 \item r2 - Variance explained by the linear model
 \item temp - Average temperature within the chamber (C)
+\item data - If \emph{keep_lm_data} is set to \emph{TRUE} the data for the
+lm model is included as a nested object.
 \item hmr_slope - Flux calculated using the HMR package
 (\eqn{ppm\, h^{-1}}). This is only returned if the method selected by
 the HMR package is either \emph{Hutchinson-Mosier correction} or
@@ -121,20 +126,24 @@ calculated.
 \item method - The method used by the HMR package to calculate flux. This
 is only returned if the \emph{hmr_slope} is calculated.
 }
-
-When \code{show_plots = TRUE}, the returned data frame carries an attribute
-\code{"plots"} containing a list of \pkg{ggplot2} objects.
 }
 \description{
 Separates the diffusive and ebullitive fluxes, to calculate the diffusive
 flux, as a linear function of concentrations over time. This is done by
-firstly finding all events that are considered ebullitive (for more info see
+finding all events that are considered ebullitive (for more info see
 \code{\link{ebullitive_flux}}).
 
 Several factors can be set to determine what is considered ebullitive events,
 remove observations before doing diffusive flux, number of observations used
 in the diffusive flux calculation, cutoffs if concentrations start too high
 and number of observations needed in the linear model.
+
+The function requires column of datetime (\code{datetime}). Furthermore,
+columns of temperature (\code{tempC}), PumpCycle (\code{PumpCycle}) and
+station (\code{station}) can be included to calculated average temperature
+across the flux, and to differentiate between fluxes \code{PumpCycle} and \code{stations}.
+If \code{tempC}, \code{PumpCycle} or \code{station} is not included, they will
+be set to 1.
 
 Output data is converted to concentration change per hour.
 }
