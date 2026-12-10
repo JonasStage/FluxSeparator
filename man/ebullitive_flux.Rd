@@ -21,8 +21,7 @@ ebullitive_flux(
 )
 }
 \arguments{
-\item{data}{Your data frame. Must contain columns \code{datetime},
-\code{PumpCycle}, \code{station}, and \code{tempC}.}
+\item{data}{Your data frame. Must contain column \code{datetime}.}
 
 \item{concentration_values}{Name of your variable representing the
 concentration.}
@@ -65,30 +64,35 @@ groups (default 30).}
 \value{
 A data frame containing the following:
 \itemize{
-\item{station \cr The station column from the input data}
-\item{PumpCycle \cr Cycle number}
-\item{datetime_start \cr Start time of the cycle}
-\item{datetime_end \cr End time of the cycle}
-\item{sum_bubbles_concentration \cr The sum of the differences in
-concentration caused by bubbles}
-\item{n_bubbles \cr Number of bubbles detected. Bear in mind that this
+\item station - The station column from the input data
+\item PumpCycle - Flux identifier
+\item datetime_start - Start time of the flux
+\item datetime_end - End time of the flux
+\item sum_bubbles_concentration - The sum of the differences in
+concentration caused by bubbles
+\item n_bubbles - Number of bubbles detected. Bear in mind that this
 function has difficulties detecting the number of bubbles if they are
-close to each other}
-\item{pumpcycle_duration_hr \cr Length of the cycle duration in hours}
-\item{temp \cr Average temperature within the chamber}
-\item{bubbles_per_time \cr Amount of bubbles divided by the duration of
-the cycle in hours}
-\item{concentration_per_time \cr Ebullitive flux, as the sum of
-concentration change divided by the duration in hours}
+close to each other
+\item pumpcycle_duration_hr - Length of the flux duration in hours
+\item temp - Average temperature within the chamber
+\item bubbles_per_time - Amount of bubbles divided by the duration of
+the cycle in hours
+\item concentration_per_time - Ebullitive flux, as the sum of
+concentration change divided by the duration in hours
 }
-When \code{show_plots = TRUE}, a \code{"plots"} attribute is attached to
-the result containing a list of \pkg{ggplot2} objects.
 }
 \description{
 Separates the diffusive and ebullitive fluxes, to calculate the ebullitive
 flux, as the change in concentration from ebullitive events. This is done by
 computing a running variance; if the running variance exceeds a customizable
 cutoff value it is considered an ebullitive event.
+
+The function requires column of datetime (\code{datetime}). Furthermore,
+columns of temperature (\code{tempC}), PumpCycle (\code{PumpCycle}) and
+station (\code{station}) can be included to calculated average temperature
+across the flux, and to differentiate between fluxes \code{PumpCycle} and \code{stations}.
+If \code{tempC}, \code{PumpCycle} or \code{station} is not included, they will
+be set to 1.
 
 Additional factors can be set to determine what is considered ebullitive
 events. Output data is converted to concentration change per hour.

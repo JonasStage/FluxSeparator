@@ -6,11 +6,17 @@
 #'  computing a running variance; if the running variance exceeds a customizable
 #'  cutoff value it is considered an ebullitive event.
 #'
+#'  The function requires column of datetime (\code{datetime}). Furthermore,
+#'  columns of temperature (\code{tempC}), PumpCycle (\code{PumpCycle}) and
+#'  station (\code{station}) can be included to calculated average temperature
+#'  across the flux, and to differentiate between fluxes \code{PumpCycle} and \code{stations}.
+#'  If \code{tempC}, \code{PumpCycle} or \code{station} is not included, they will
+#'  be set to 1.
+#'
 #'  Additional factors can be set to determine what is considered ebullitive
 #'  events. Output data is converted to concentration change per hour.
 #'
-#' @param data Your data frame. Must contain columns \code{datetime},
-#'   \code{PumpCycle}, \code{station}, and \code{tempC}.
+#' @param data Your data frame. Must contain column \code{datetime}.
 #' @param concentration_values Name of your variable representing the
 #'   concentration.
 #' @param top_selection Can be set to \code{"last"} or \code{"max"} to either
@@ -40,24 +46,22 @@
 #'
 #' @returns A data frame containing the following:
 #' \itemize{
-#'   \item{station \cr The station column from the input data}
-#'   \item{PumpCycle \cr Cycle number}
-#'   \item{datetime_start \cr Start time of the cycle}
-#'   \item{datetime_end \cr End time of the cycle}
-#'   \item{sum_bubbles_concentration \cr The sum of the differences in
-#'     concentration caused by bubbles}
-#'   \item{n_bubbles \cr Number of bubbles detected. Bear in mind that this
+#'   \item station - The station column from the input data
+#'   \item PumpCycle - Flux identifier
+#'   \item datetime_start - Start time of the flux
+#'   \item datetime_end - End time of the flux
+#'   \item sum_bubbles_concentration - The sum of the differences in
+#'     concentration caused by bubbles
+#'   \item n_bubbles - Number of bubbles detected. Bear in mind that this
 #'     function has difficulties detecting the number of bubbles if they are
-#'     close to each other}
-#'   \item{pumpcycle_duration_hr \cr Length of the cycle duration in hours}
-#'   \item{temp \cr Average temperature within the chamber}
-#'   \item{bubbles_per_time \cr Amount of bubbles divided by the duration of
-#'     the cycle in hours}
-#'   \item{concentration_per_time \cr Ebullitive flux, as the sum of
-#'     concentration change divided by the duration in hours}
+#'     close to each other
+#'   \item pumpcycle_duration_hr - Length of the flux duration in hours
+#'   \item temp - Average temperature within the chamber
+#'   \item bubbles_per_time - Amount of bubbles divided by the duration of
+#'     the cycle in hours
+#'   \item concentration_per_time - Ebullitive flux, as the sum of
+#'     concentration change divided by the duration in hours
 #' }
-#' When \code{show_plots = TRUE}, a \code{"plots"} attribute is attached to
-#' the result containing a list of \pkg{ggplot2} objects.
 #'
 #' @references Sø et al. (2024). Self-Made Equipment for Automatic Methane
 #'   Diffusion and Ebullition Measurements From Aquatic Environments.
@@ -94,10 +98,8 @@ ebullitive_flux <- function(data,
                             smooth_window = 10) {
 
   # --- input validation -------------------------------------------------------
-  required_cols <- c("datetime", "PumpCycle", "station", "tempC")
-  missing <- setdiff(required_cols, names(data))
-  if (length(missing) > 0) {
-    stop("Missing required columns: ", paste(missing, collapse = ", "), call. = FALSE)
+  if (!"datetime" %in% names(data)) {
+    stop("Missing datetime column", call. = FALSE)
   }
   if (!concentration_values %in% names(data)) {
     stop("Column '", concentration_values, "' not found in data.", call. = FALSE)
@@ -112,6 +114,18 @@ ebullitive_flux <- function(data,
   } else {
     data <- rename_concentration(data, concentration_values)
   }
+
+  # --- add missing columns if it doesn't exist --------------------------------
+
+  required_cols <- c("station","PumpCycle","tempC")
+  missing <- setdiff(required_cols, names(data))
+
+  if(length(missing) > 0) {
+    warning(paste0("Column: ", missing," is not found in the data. It has been added with a value of 1.\n"))
+    df[missing] <- 1
+  }
+
+
 
   # --- cycle start / end times ------------------------------------------------
   data %>%
@@ -141,15 +155,15 @@ ebullitive_flux <- function(data,
               PumpCycle_Timediff = mean(.data$PumpCycle_Timediff),
               PumpCycle_Timediff_hr = as.numeric(.data$PumpCycle_Timediff),
               temp = mean(.data$tempC, na.rm = TRUE)) %>%
-    rename(time = .data$PumpCycle_Timediff_hr) %>%
-    select(-.data$PumpCycle_Timediff) -> no_bubbles
+    rename(time = PumpCycle_Timediff_hr) %>%
+    select(-PumpCycle_Timediff) -> no_bubbles
 
   # --- classify bubble events -------------------------------------------------
   running_var %>%
     filter(row %in% ids_to_remain) %>%
     mutate(time_diff = .data$datetime - lag(.data$datetime),
            time_diff = as.numeric(.data$time_diff)) %>%
-    drop_na(.data$time_diff) %>%
+    drop_na(time_diff) %>%
     group_by(.data$station, .data$PumpCycle) %>%
     mutate(group_id = 1 + cumsum(.data$time_diff > time_gap_seconds)) %>%
     group_by(.data$station, .data$group_id, .data$PumpCycle) %>%
@@ -163,56 +177,42 @@ ebullitive_flux <- function(data,
     bind_rows(filter(running_var, !row %in% ids_to_remain)) -> bubbles_check2
 
   # --- summarise each bubble event --------------------------------------------
-  if (top_selection == "max") {
     bubbles_check2 %>%
       arrange(.data$row) %>%
-      mutate(PumpCycle_Timediff = as.numeric(
-        max(.data$datetime) - min(.data$datetime), units = "hours")) %>%
-      summarize(
+      mutate(PumpCycle_Timediff = as.numeric(max(.data$datetime) - min(.data$datetime), units = "hours")) %>%
+      reframe(
         time_diff          = max(.data$datetime) - min(.data$datetime),
         min_datetime       = .data$datetime[which.min(.data$concentration)],
         max_datetime       = .data$datetime[which.max(.data$concentration)],
         datetime           = mean(.data$datetime),
         min_concentration  = min(.data$concentration, na.rm = TRUE),
-        top_concentration  = max(.data$concentration, na.rm = TRUE),
+        top_concentration  = if (top_selection == "max") {
+                                max(.data$concentration, na.rm = TRUE)
+                                  }
+                              else if (top_selection == "last") {
+                                last(.data$concentration)
+                                  }
+                              else {
+                                stop("'top_selection' must be either 'max' or 'last'", call. = FALSE)
+                                  },
         concentration_diff = .data$top_concentration - .data$min_concentration,
         PumpCycle_Timediff = mean(.data$PumpCycle_Timediff),
         temp = mean(.data$tempC, na.rm = TRUE)
       ) %>%
       ungroup() -> bubbles_detected
-  } else if (top_selection == "last") {
-    bubbles_check2 %>%
-      arrange(.data$row) %>%
-      mutate(PumpCycle_Timediff = as.numeric(
-        max(.data$datetime) - min(.data$datetime), units = "hours")) %>%
-      summarize(
-        time_diff          = max(.data$datetime) - min(.data$datetime),
-        min_datetime       = .data$datetime[which.min(.data$concentration)],
-        max_datetime       = .data$datetime[which.max(.data$concentration)],
-        datetime           = mean(.data$datetime),
-        min_concentration  = min(.data$concentration, na.rm = TRUE),
-        top_concentration  = last(.data$concentration),
-        concentration_diff = .data$top_concentration - .data$min_concentration,
-        PumpCycle_Timediff = mean(.data$PumpCycle_Timediff),
-        temp = mean(.data$tempC, na.rm = TRUE)
-      ) %>%
-      ungroup() -> bubbles_detected
-  } else {
-    stop("'top_selection' must be either 'max' or 'last'", call. = FALSE)
-  }
 
   # --- filter + count bubbles per pump cycle ----------------------------------
   bubbles_detected %>%
     filter(.data$concentration_diff > concentration_diffusion_cutoff &
              .data$min_datetime < .data$max_datetime) %>%
-    drop_na(.data$group_id) %>%
+    drop_na(group_id) %>%
     add_count(.data$station, .data$PumpCycle) -> n_bubbles_per_pump
 
   # --- combine with no-bubble baseline and compute final summary --------------
   n_bubbles_per_pump %>%
-    rename(bubble_sum      = .data$concentration_diff,
-           time            = .data$PumpCycle_Timediff,
-           n_bubbles_count = .data$n) %>%
+    rename(bubble_sum      = concentration_diff,
+           time            = PumpCycle_Timediff,
+           n_bubbles_count = n) %>%
     mutate(index = IndexSpan) %>%
     bind_rows(no_bubbles) %>%
     group_by(.data$station, .data$PumpCycle) %>%
@@ -224,10 +224,12 @@ ebullitive_flux <- function(data,
               concentration_per_time = .data$sum_bubbles_concentration /
                 .data$pumpcycle_duration_hr) %>%
     full_join(times, by = c("station", "PumpCycle")) %>%
-    select(.data$station, .data$PumpCycle, .data$datetime_start,
-           .data$datetime_end,
-           .data$sum_bubbles_concentration:.data$concentration_per_time) %>%
-    ungroup() -> bubbles_found
+    ungroup() %>%
+    select(if (!"station" %in% missing) "station",
+           if (!"PumpCycle" %in% missing) "PumpCycle",
+           datetime_start,datetime_end,
+           sum_bubbles_concentration:concentration_per_time,
+           if (!"temp" %in% missing) "temp") -> bubbles_found
 
   # --- diagnostic plots -------------------------------------------------------
   plotting_data <- running_var %>%
@@ -260,7 +262,7 @@ ebullitive_flux <- function(data,
                      group = .data$PumpCycle)) +
           geom_point() +
           geom_point(
-            data = filter(drop_na(bubbles_check2, .data$group_id),
+            data = filter(drop_na(bubbles_check2, group_id),
                           .data$station == wp_select),
             aes(.data$datetime, .data$concentration), col = "blue") +
           geom_vline(
@@ -302,7 +304,7 @@ ebullitive_flux <- function(data,
           labs(y = "Running variance", x = "Datetime", col = "") +
           geom_hline(yintercept = runvar_cutoff) +
           theme(legend.position = c(.9, .75)) -> graf2
-        p <- ggarrange(graf1, graf2, ncol = 1)
+        p <- graf1 / graf2 + plot_layout(heights = c(2,1), axes = "collect_x")
         plot_list[[length(plot_list) + 1]] <- p
         if (interactive()) print(p)
       }
