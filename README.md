@@ -117,6 +117,12 @@ DIY_sensor_data %>%
 ```
 The _ppm_to_umol_ function allows for conversion of ppmV h<sup>-1</sup> to µmol m<sup>-2</sup> h<sup>-1</sup>. The function is called within the _mutate_ function and atmospheric pressure, volume and area should be given to the function. 
 
+### Shiny app for drag and mark flux marking
+```
+# Run the shiny app
+FluxSeparatorApp()
+```
+A new window will open, running a shiny app that allows the user to mark fluxes manually. The shiny app also allows the user to call the _diffusive_flux_ and _ebullitive_flux_ functions within for semi-automatic flux separation. 
 
 ## Citations
 
