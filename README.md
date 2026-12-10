@@ -7,7 +7,6 @@ Determination of ebullitive events is characterized by sudden increase in concen
 * [Now live on CRAN](#now-live-on-cran)
 * [Updates](#updates)
 * [Citing this package](#citing-this-package)
-* [Online shiny website](#online-shiny-website)
 * [Installation](#installation)
 * [Functions](#functions)
   * [Read DIY sensor files](#read-diy-sensor-files)
@@ -15,6 +14,7 @@ Determination of ebullitive events is characterized by sudden increase in concen
   * [Ebullitive flux](#ebullitive-flux)
   * [Diffusive flux](#diffusive-flux)
   * [Conversion from ppm h<sup>-1</sup> to µmol m<sup>-2</sup> h<sup>-1</sup>](#conversion-from-ppm-h-1-to-%C2%B5mol-m-2-h-1)
+  * [Integrated shiny app](#shiny-app-for-manual-or-semiautomatic-separation-of-fluxes)
 * [Citations](#citations)
 
 ## Now live on CRAN 
@@ -22,6 +22,13 @@ Determination of ebullitive events is characterized by sudden increase in concen
 We are now live on CRAN, so you can download the library through CRAN and find the documentation [here]<link href="https://cran.rstudio.com/web/packages/FluxSeparator/" rel="canonical">.
 
 ## Updates
+
+Version 2.1.0.
+* Changed name from read_CH4_data to read_DIY_data to clearly state that the function is used for DIY sensors.
+* Fixed the RH column in the read_DIY_data when using different versions of sensor code uses either 'RH%' or 'RH'. These will all be included as 'RH'.
+* In the diffusive_flux function it will be possible to include the nested data used for the linear model. To do this call keep_lm_data = TRUE.
+* Now station, PumpCycle or tempC is not mandatory columns needed for the diffusive_flux and ebullitive_flux functions. If they are not supplied, the functions will set it to 1 and remove it at the end of the function.
+* Improved the plot outputs of diffusive_flux function to better indicate what points are used for the linear model, and what data is removed due to remove_observations_prior call.
 
 Version 2.0.1 is here.
 * Small update to citation.
@@ -117,7 +124,7 @@ DIY_sensor_data %>%
 ```
 The _ppm_to_umol_ function allows for conversion of ppmV h<sup>-1</sup> to µmol m<sup>-2</sup> h<sup>-1</sup>. The function is called within the _mutate_ function and atmospheric pressure, volume and area should be given to the function. 
 
-### Shiny app for drag and mark flux marking
+### Shiny app for manual or semiautomatic separation of fluxes
 ```
 # Run the shiny app
 FluxSeparatorApp()
