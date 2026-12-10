@@ -37,7 +37,7 @@ test_that("ebullitive_flux validates required columns", {
   bad_data <- data.frame(x = 1:10, y = 1:10)
   expect_error(
     ebullitive_flux(bad_data, show_plots = FALSE),
-    "Missing required columns"
+    "Missing datetime column"
   )
 })
 

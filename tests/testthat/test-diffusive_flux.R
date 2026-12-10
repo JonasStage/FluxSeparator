@@ -27,7 +27,7 @@ test_that("diffusive_flux validates required columns", {
   bad_data <- data.frame(x = 1:10, y = 1:10)
   expect_error(
     diffusive_flux(bad_data, show_plots = FALSE),
-    "Missing required columns"
+    "Missing datetime column"
   )
 })
 
@@ -47,3 +47,4 @@ test_that("diffusive_flux uses cutoff_start_value = Inf as default", {
   result <- diffusive_flux(DIY_sensor_data, show_plots = FALSE)
   expect_s3_class(result, "data.frame")
 })
+
