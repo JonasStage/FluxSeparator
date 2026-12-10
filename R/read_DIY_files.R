@@ -1,4 +1,4 @@
-#' @title read_CH4_files
+#' @title read_DIY_files
 #'
 #' @description
 #' A function to ease the import of data from DIY sensors, which reads a CSV
@@ -67,7 +67,7 @@
 #'                join_model_coef = FALSE)
 #' }
 #' @export
-read_CH4_files <- function(data, files, join_model_coef = TRUE,
+read_DIY_files <- function(data, files, join_model_coef = TRUE,
                            model_coef_data = NULL) {
 
   if (join_model_coef && is.null(model_coef_data)) {
@@ -87,11 +87,11 @@ read_CH4_files <- function(data, files, join_model_coef = TRUE,
   }
   data %>%
     mutate(data = lapply(.data$files, read_csv, show_col_types = TRUE, col_types = list(
-      col_double(), col_double(), col_character(), col_double(),
-      col_double(), col_double(), col_double(), col_double(),
-      col_double(), col_double(), col_double(), col_double(), col_double()))) %>%
+                          col_double(), col_double(), col_character(), col_double(),
+                          col_double(), col_double(), col_double(), col_double(),
+                          col_double(), col_double(), col_double(), col_double(), col_double())),
+           map(data, ~rename(.x, any_of(lookup)))) %>%
     unnest(.data$data) %>%
-    rename(any_of(lookup)) %>%
     mutate(datetime = ymd_hms(.data$datetime),
            abs_H = (6.112 * exp((17.67 * .data$tempC) / (.data$tempC + 243.5)) * .data$RH * 18.02) / ((273.15 + .data$tempC) * 100 * 0.08314),
            V0 = .data$abs_H * .data$g + .data$S,
