@@ -1,3 +1,5 @@
+# FluxSeparator (development version)
+
 # FluxSeparator 2.1.0
 * Changed name from `read_CH4_data` to `read_DIY_data` to clearly state that the function is used for DIY sensors.
 * Fixed the RH column in the `read_DIY_data` when using different versions of sensor code uses either 'RH%' or 'RH'. These will all be included as 'RH'.
