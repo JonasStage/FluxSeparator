@@ -3,7 +3,7 @@
 #' @description
 #' Separates the diffusive and ebullitive fluxes, to calculate the diffusive
 #' flux, as a linear function of concentrations over time. This is done by
-#' firstly finding all events that are considered ebullitive (for more info see
+#' finding all events that are considered ebullitive (for more info see
 #' \code{\link{ebullitive_flux}}).
 #'
 #' Several factors can be set to determine what is considered ebullitive events,
@@ -11,10 +11,16 @@
 #' in the diffusive flux calculation, cutoffs if concentrations start too high
 #' and number of observations needed in the linear model.
 #'
+#' The function requires column of datetime (\code{datetime}). Furthermore,
+#' columns of temperature (\code{tempC}), PumpCycle (\code{PumpCycle}) and
+#' station (\code{station}) can be included to calculated average temperature
+#' across the flux, and to differentiate between fluxes \code{PumpCycle} and \code{stations}.
+#' If \code{tempC}, \code{PumpCycle} or \code{station} is not included, they will
+#' be set to 1.
+#'
 #' Output data is converted to concentration change per hour.
 #'
-#' @param data Your data frame. Must contain columns \code{datetime},
-#'   \code{PumpCycle}, \code{station}, and \code{tempC}.
+#' @param data Your data frame. Must contain column \code{datetime}.
 #' @param concentration_values Name of your variable representing the
 #'   concentration.
 #' @param runvar_cutoff Cutoff of the running variance, which is used to
@@ -39,6 +45,8 @@
 #'   Sø et al. (2023) for more information.
 #' @param look_for_bubbles Can be used for the function to not consider
 #'   ebullitive events. Can be useful when calculating diffusive CO2 flux.
+#' @param keep_lm_data A boolean value to indicate whether the nested data of the
+#'   lm model should be kept in the output dataframe.
 #' @param Hutchinson_Mosier_correction Can be used to correct flux measurements
 #'   based on the Hutchinson-Mosier correction (1981). However, fluxes are only
 #'   calculated of three points. A boolean variable which should be TRUE or
@@ -60,9 +68,9 @@
 #' @returns A data frame containing the following:
 #' \itemize{
 #'   \item station - The station from the input data
-#'   \item PumpCycle - Cycle number
-#'   \item datetime_start - Start time of the cycle
-#'   \item datetime_end - End time of the cycle
+#'   \item PumpCycle - Flux identifier
+#'   \item datetime_start - Start time of the flux
+#'   \item datetime_end - End time of the flux
 #'   \item slope_concentration_hr - The diffusive flux per hour
 #'     (\eqn{ppm\, h^{-1}})
 #'   \item slope_standard_error - The standard error of the flux
@@ -70,6 +78,8 @@
 #'     diffusive flux
 #'   \item r2 - Variance explained by the linear model
 #'   \item temp - Average temperature within the chamber (C)
+#'   \item data - If \emph{keep_lm_data} is set to \emph{TRUE} the data for the
+#'     lm model is included as a nested object.
 #'   \item hmr_slope - Flux calculated using the HMR package
 #'     (\eqn{ppm\, h^{-1}}). This is only returned if the method selected by
 #'     the HMR package is either \emph{Hutchinson-Mosier correction} or
@@ -88,9 +98,6 @@
 #'   \item method - The method used by the HMR package to calculate flux. This
 #'     is only returned if the \emph{hmr_slope} is calculated.
 #' }
-#'
-#' When \code{show_plots = TRUE}, the returned data frame carries an attribute
-#' \code{"plots"} containing a list of \pkg{ggplot2} objects.
 #'
 #' @references Sø et al. (2024). Self-Made Equipment for Automatic Methane
 #'   Diffusion and Ebullition Measurements From Aquatic Environments.
@@ -136,6 +143,7 @@ diffusive_flux <- function(data, concentration_values = "pred_CH4",
                            number_of_pumpcycles_in_plot = 50,
                            smooth_data = FALSE,
                            look_for_bubbles = TRUE,
+                           keep_lm_data = FALSE,
                            Hutchinson_Mosier_correction = FALSE,
                            volume, area,
                            min_obs_per_cycle = 100,
@@ -143,15 +151,15 @@ diffusive_flux <- function(data, concentration_values = "pred_CH4",
                            runvar_window = 5,
                            smooth_window = 10) {
 
-  required_cols <- c("datetime", "PumpCycle", "station", "tempC")
-  missing <- setdiff(required_cols, names(data))
-  if (length(missing) > 0) {
-    stop("Missing required columns: ", paste(missing, collapse = ", "), call. = FALSE)
+  # --- input validation -------------------------------------------------------
+  if (!"datetime" %in% names(data)) {
+    stop("Missing datetime column", call. = FALSE)
   }
   if (!concentration_values %in% names(data)) {
     stop("Column '", concentration_values, "' not found in data.", call. = FALSE)
   }
 
+  # --- smoothing / renaming ---------------------------------------------------
   if (smooth_data) {
     data <- smooth_concentration(data, concentration_values,
                                  smooth_window = smooth_window,
@@ -159,6 +167,19 @@ diffusive_flux <- function(data, concentration_values = "pred_CH4",
   } else {
     data <- rename_concentration(data, concentration_values)
   }
+
+  # --- add missing columns if it doesn't exist --------------------------------
+
+  required_cols <- c("station","PumpCycle","tempC")
+  missing <- setdiff(required_cols, names(data))
+
+  if(length(missing) > 0) {
+    warning(paste0("Column: ", missing," is not found in the data. It has been added with a value of 1.\n"))
+    data[missing] <- 1
+  }
+
+
+  # --- Should we consider ebulltion? ------------------------------------------
 
   if (look_for_bubbles) {
     bubble_result <- detect_bubbles(data,
@@ -174,16 +195,16 @@ diffusive_flux <- function(data, concentration_values = "pred_CH4",
       filter(!row %in% ids_to_remain_diff) %>%
       mutate(time_diff = .data$datetime - lag(.data$datetime),
              time_diff = as.numeric(.data$time_diff)) %>%
-      drop_na(.data$time_diff) %>%
+      drop_na(time_diff) %>%
       mutate(group_id = 1 + cumsum(.data$time_diff > time_gap_seconds)) %>%
       arrange(.data$row) %>%
       group_by(.data$PumpCycle, .data$station) %>%
       mutate(first = first(.data$concentration),
              first = if_else(is.na(.data$first), .data$concentration, .data$first)) %>%
-      drop_na(.data$time_diff) %>%
+      drop_na(time_diff) %>%
       mutate(min_grp = min(.data$group_id)) %>%
       filter(.data$group_id == .data$min_grp) %>%
-      drop_na(.data$concentration) -> bubbles_removed_dataset
+      drop_na(concentration) -> bubbles_removed_dataset
 
     bubbles_removed_dataset -> diffusive_dataset
 
@@ -202,7 +223,7 @@ diffusive_flux <- function(data, concentration_values = "pred_CH4",
     mutate(model = map(.data$data, ~lm(concentration ~ time, data = .)),
            model_summary = map(.data$model, summary),
            model = map(.data$model, tidy)) %>%
-    unnest(.data$model) %>%
+    unnest(model) %>%
     filter(.data$term == "time") %>%
     mutate(start_value = map_dbl(data, ~min(.$concentration, na.rm = TRUE)),
            n     = map_df(data, tally)$n,
@@ -212,16 +233,18 @@ diffusive_flux <- function(data, concentration_values = "pred_CH4",
            datetime_start = as_datetime(.data$datetime_start),
            datetime_end = map_dbl(data, ~max(.$datetime, na.rm = TRUE)),
            datetime_end = as_datetime(.data$datetime_end)) %>%
-    rename(n_obs_included_in_lm = .data$n) %>%
+    rename(n_obs_included_in_lm = n) %>%
     filter(.data$start_value < cutoff_start_value,
            .data$n_obs_included_in_lm > number_of_observations_required) %>%
     mutate(slope_concentration_hr = .data$estimate * 3600,
            slope_standard_error = .data$std.error * 3600,
            station = .data$station) %>%
-    select(.data$PumpCycle, .data$station, .data$slope_concentration_hr,
-           .data$slope_standard_error, p_value = .data$p.value, .data$temp,
-           .data$n_obs_included_in_lm, .data$r2, .data$datetime_start,
-           .data$datetime_end) -> diffusive_results
+    select(PumpCycle, station, slope_concentration_hr,
+           slope_standard_error, p_value = p.value, temp,
+           n_obs_included_in_lm, r2, datetime_start,
+           datetime_end, if (keep_lm_data == TRUE) "data") -> diffusive_results
+
+  # --- Hutchinson Mosier correction ------------------------------------------
 
   if (Hutchinson_Mosier_correction) {
     diffusive_dataset %>%
@@ -229,10 +252,10 @@ diffusive_flux <- function(data, concentration_values = "pred_CH4",
       filter(between(row_number(), remove_observations_prior,
                      (remove_observations_prior + number_of_observations_used))) %>%
       ungroup() %>%
-      cbind(.data$volume, .data$area) %>%
+      cbind(volume, area) %>%
       mutate(concentration = .data$concentration + abs(min(.data$concentration)) + 1,
              id = paste0(.data$station, "___", .data$PumpCycle)) %>%
-      select(.data$id, .data$volume, .data$area, .data$time, .data$concentration) %>%
+      select(id, volume, area, time, concentration) %>%
       arrange(.data$time) %>%
       write_csv(., file = paste0(tempdir(), "/FluxSeparator.csv"))
 
@@ -243,43 +266,56 @@ diffusive_flux <- function(data, concentration_values = "pred_CH4",
       tibble() %>%
       separate(.data$Series, c("station", "PumpCycle", sep = "___")) %>%
       select(-"___") %>%
-      cbind(.data$volume, .data$area) %>%
-      mutate(across(.data$f0:.data$f0.up95,
-                    ~(parse_number(.x) * .data$area / .data$volume) * 3600),
+      cbind(volume,area) %>%
+      mutate(across(f0:f0.up95, ~(parse_number(.x) * .data$area / .data$volume) * 3600),
              PumpCycle = parse_number(.data$PumpCycle)) %>%
-      select(.data$station:.data$Method) %>%
-      rename(hmr_slope = .data$f0, hmr_se = .data$f0.se,
-             hmr_pvalue = .data$f0.p, hmr_lower95 = .data$f0.lo95,
-             hmr_upper95 = .data$f0.up95, method = .data$Method) %>%
+      select(station:Method) %>%
+      rename(hmr_slope = f0, hmr_se = f0.se,
+             hmr_pvalue = f0.p, hmr_lower95 = f0.lo95,
+             hmr_upper95 = f0.up95, method = Method) %>%
       filter(!.data$method == "LR") -> hmr_results
 
     diffusive_results %>%
       left_join(hmr_results,
-                by = join_by(.data$station, .data$PumpCycle)) %>%
-      select(.data$station, .data$datetime_start, .data$datetime_end,
-             .data$slope_concentration_hr, .data$slope_standard_error,
-             .data$n_obs_included_in_lm, .data$r2, .data$temp,
-             .data$hmr_slope:.data$method) %>%
+                by = join_by(station, PumpCycle)) %>%
+      select(station, PumpCycle, datetime_start, datetime_end,
+             slope_concentration_hr, slope_standard_error,
+             n_obs_included_in_lm, r2, temp,
+             hmr_slope:method, any_of("data")) %>%
       ungroup() -> diff_flux
   } else {
     diffusive_results %>%
-      select(.data$station, .data$datetime_start, .data$datetime_end,
-             .data$slope_concentration_hr, .data$slope_standard_error,
-             .data$n_obs_included_in_lm, .data$r2, .data$temp) %>%
-      ungroup() -> diff_flux
+      ungroup() %>%
+      select(if (!"station" %in% missing) "station",
+             if (!"PumpCycle" %in% missing) "PumpCycle",
+             datetime_start, datetime_end,
+             slope_concentration_hr, slope_standard_error,
+             n_obs_included_in_lm, r2,
+             if (!"temp" %in% missing) "temp",
+             any_of("data")) -> diff_flux
   }
 
+  # --- diagnostic plots -------------------------------------------------------
+
   plotting_data <- dif_check %>%
+    select(datetime, PumpCycle, station, concentration) %>%
     left_join(diffusive_results, by = c("PumpCycle", "station")) %>%
-    mutate(plot_number = floor(.data$PumpCycle / number_of_pumpcycles_in_plot))
+    mutate(plot_number = floor(.data$PumpCycle / number_of_pumpcycles_in_plot),
+           used_in_lm = 1) %>%
+    select(datetime:slope_concentration_hr , r2, plot_number, used_in_lm)
   data_split <- data %>%
+    select(datetime, PumpCycle, station, concentration,SampleNumber) %>%
     mutate(plot_number = floor(.data$PumpCycle / number_of_pumpcycles_in_plot))
+
+  combined_plot_df <- full_join(plotting_data, data_split,
+                                by = join_by(datetime, PumpCycle, station, concentration, plot_number)) %>%
+    mutate(used_in_lm = if_else(is.na(used_in_lm), 0, 1))
 
   if (show_plots) {
     plot_list <- list()
     if (interactive()) {
-      oldpar <- par(ask = TRUE)
-      on.exit(par(oldpar), add = TRUE)
+      par(ask = TRUE)
+      on.exit(par(ask = FALSE), add = TRUE)
     }
     for (i in unique(plotting_data$station)) {
       station_select <- i
@@ -293,21 +329,21 @@ diffusive_flux <- function(data, concentration_values = "pred_CH4",
                  .data$plot_number == plot_number_select) -> plot_raw
 
         p <- ggplot() +
-          geom_point(data = plot_raw,
+          geom_point(data = filter(combined_plot_df, used_in_lm == 1),
                      aes(.data$datetime, .data$concentration,
-                         group = .data$PumpCycle),
-                     # alpha = 0.5, # Will be implemented when this df only contains data on points not included.
-                     # col = "grey80"
-                     ) +
-          # geom_point(data = plot_lm, # To be implemented, but needs to fix above
-          #            aes(.data$datetime, .data$concentration,
-          #                group = .data$PumpCycle),
-          #            col = "royalblue") +
-          geom_smooth(data = plot_lm,
+                         group = .data$PumpCycle), col = "blue") +
+          geom_point(data = filter(combined_plot_df, !used_in_lm == 1 & SampleNumber > remove_observations_prior),
+                     aes(.data$datetime, .data$concentration,
+                         group = .data$PumpCycle), col = "grey40") +
+          geom_point(data = filter(combined_plot_df, SampleNumber <= remove_observations_prior),
+                     aes(.data$datetime, .data$concentration,
+                         group = .data$PumpCycle), col = "grey80") +
+          geom_smooth(data = filter(combined_plot_df, used_in_lm == 1),
                       aes(.data$datetime, .data$concentration,
-                          group = .data$PumpCycle, col = .data$r2),
-                      method = "lm", se = FALSE, linewidth = 2,
-                      formula = y ~ x, orientation = "y") +
+                          group = .data$PumpCycle,
+                          col = .data$r2),
+                      method = "lm", se = F, linewidth = 2,
+                      formula = 'y ~ x') +
           scale_color_gradient(limits = c(0, 1), low = "red", high = "green") +
           labs(y = bquote("Concentration"),
                x = "Datetime",
@@ -315,6 +351,7 @@ diffusive_flux <- function(data, concentration_values = "pred_CH4",
                title = paste0("This is station: ", i)) +
           guides(col = guide_colourbar(barwidth = 20)) +
           scale_x_datetime() +
+          theme_bw() +
           theme(legend.position = "bottom")
 
         plot_list <- c(plot_list, list(p))
